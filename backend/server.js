@@ -3,8 +3,6 @@ const dotenvResult = require("dotenv").config({
 });
 
 console.log("Loaded .env variable names:", Object.keys(dotenvResult.parsed || {}));
-console.log("Email loaded:", Boolean(process.env.EMAIL_USER));
-console.log("App password loaded:", Boolean(process.env.EMAIL_APP_PASSWORD));
 const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
@@ -14,7 +12,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
+
 
 
 
@@ -128,14 +126,6 @@ async function sendGmailEmail({ to, subject, text, html }) {
 
   return sendData;
 }
-
-const emailTransporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER?.trim(),
-    pass: process.env.EMAIL_APP_PASSWORD?.replace(/\s/g, ""),
-  },
-});
 
 function hashValue(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -448,22 +438,21 @@ app.post("/api/auth/forgot-password", async (req, res) => {
     );
 
     try {
-      await emailTransporter.sendMail({
-        from: `"SkillBridge" <${process.env.EMAIL_USER}>`,
-        to: user.email,
-        subject: "Your SkillBridge password reset OTP",
-        text: `Hello ${user.name}, your password reset OTP is ${otp}. It expires in 10 minutes. If you did not request this, ignore this email.`,
-        html: `
-          <div style="font-family:Arial,sans-serif;padding:24px">
-            <h2>SkillBridge Password Reset</h2>
-            <p>Hello ${user.name},</p>
-            <p>Use this OTP to reset your password:</p>
-            <h1 style="letter-spacing:8px;color:#4f46e5">${otp}</h1>
-            <p>This OTP expires in <b>10 minutes</b>.</p>
-            <p>If you did not request this, please ignore this email.</p>
-          </div>
-        `,
-      });
+     await sendGmailEmail({
+  to: user.email,
+  subject: "Your SkillBridge password reset OTP",
+  text: `Hello ${user.name}, your password reset OTP is ${otp}. It expires in 10 minutes. If you did not request this, ignore this email.`,
+  html: `
+    <div style="font-family:Arial,sans-serif;padding:24px">
+      <h2>SkillBridge Password Reset</h2>
+      <p>Hello ${user.name},</p>
+      <p>Use this OTP to reset your password:</p>
+      <h1 style="letter-spacing:8px;color:#4f46e5">${otp}</h1>
+      <p>This OTP expires in <b>10 minutes</b>.</p>
+      <p>If you did not request this, please ignore this email.</p>
+    </div>
+  `,
+});
     } catch (mailError) {
       await db.execute(
         "DELETE FROM password_reset_otps WHERE user_id = ?",
