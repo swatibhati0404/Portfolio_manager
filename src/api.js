@@ -1,5 +1,5 @@
 
-const API_URL = "https://portfoliomanager-production-4e0af0e3.up.railway.app/api";
+const API_URL = "https://portfolio-manager-api-7f0a.onrender.com/api";
 
 export async function apiRequest(endpoint, options = {}) {
   const token = localStorage.getItem("token");
