@@ -25,12 +25,109 @@ app.use(express.json());
 
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET;
-console.log("Email configuration:", {
+console.log("Gmail API configuration:", {
   emailLoaded: Boolean(process.env.EMAIL_USER),
-  passwordLoaded: Boolean(process.env.EMAIL_APP_PASSWORD),
-  emailLength: process.env.EMAIL_USER?.length || 0,
-  passwordLength: process.env.EMAIL_APP_PASSWORD?.replace(/\s/g, "").length || 0,
+  clientIdLoaded: Boolean(process.env.GOOGLE_CLIENT_ID),
+  clientSecretLoaded: Boolean(process.env.GOOGLE_CLIENT_SECRET),
+  refreshTokenLoaded: Boolean(process.env.GOOGLE_REFRESH_TOKEN),
 });
+
+async function sendGmailEmail({ to, subject, text, html }) {
+  const {
+    EMAIL_USER,
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+    GOOGLE_REFRESH_TOKEN,
+  } = process.env;
+
+  if (
+    !EMAIL_USER ||
+    !GOOGLE_CLIENT_ID ||
+    !GOOGLE_CLIENT_SECRET ||
+    !GOOGLE_REFRESH_TOKEN
+  ) {
+    throw new Error("Gmail API environment variables are missing");
+  }
+
+  // Exchange refresh token for a temporary access token.
+  const tokenResponse = await fetch(
+    "https://oauth2.googleapis.com/token",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        client_id: GOOGLE_CLIENT_ID,
+        client_secret: GOOGLE_CLIENT_SECRET,
+        refresh_token: GOOGLE_REFRESH_TOKEN,
+        grant_type: "refresh_token",
+      }),
+    }
+  );
+
+  const tokenData = await tokenResponse.json();
+
+  if (!tokenResponse.ok || !tokenData.access_token) {
+    throw new Error(
+      `Google token error: ${JSON.stringify(tokenData)}`
+    );
+  }
+
+  // Construct the email message.
+  const boundary = "skillbridge_boundary";
+
+  const mimeMessage = [
+    `From: SkillBridge <${EMAIL_USER}>`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    text,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    html,
+    "",
+    `--${boundary}--`,
+  ].join("\r\n");
+
+  const rawMessage = Buffer
+    .from(mimeMessage, "utf8")
+    .toString("base64url");
+
+  // Send email through Gmail API.
+  const sendResponse = await fetch(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenData.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        raw: rawMessage,
+      }),
+    }
+  );
+
+  const sendData = await sendResponse.json();
+
+  if (!sendResponse.ok) {
+    throw new Error(
+      `Gmail send error: ${JSON.stringify(sendData)}`
+    );
+  }
+
+  return sendData;
+}
 
 const emailTransporter = nodemailer.createTransport({
   service: "gmail",
